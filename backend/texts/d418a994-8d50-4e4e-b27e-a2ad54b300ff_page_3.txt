@@ -1,0 +1,21 @@
+Here's the extracted text from the image:
+
+**Question No. 4**
+
+**'A'**        **'B'**
+
+(i) Ans.  ∫x e^x dx     (a) e^(x-1)
+
+(ii) Ans. ∫ (e^(ax/sin) bx dx / sin)   (d) e^(ax) (a/sin bx - b/sin box)  
+                                        a^2 + b^2
+
+(iii) Ans. ∫ (e^(ax) cos(bx) dx / a^2+b^2)  (e) e^(ax) (a cos(bx) - b sin(bx)) 
+                                            a^2 + b^2
+
+(iv) Ans.  ∫ [x f'(x) + f(x)] dx   (b) x * f(cx)
+
+(v) ∫ sec^2 θ dθ    (c) 2 e^(θ) √(sin²(x)-1)
+
+(vi)  ∫ x cos x² dx     (f) (1/sin x²) + c
+
+(vii) ∫  dx / (x²-a²)   (g) log |x + √(x² - a²) + c 

@@ -1,0 +1,13 @@
+Here's the extracted text from the image:
+
+Question No. 23
+
+π/2 ∫loge sinx dx = -π loge^2
+∫₀  ∫(x)dx = ∫(a-x)dx
+
+π/2 ∫loge sinx ≤ sine (π + π/2)
+π/4 ∫loge sinx ≤ sine (2π + 2π/2)
+π/2 ∫loge sinx ≤ sine (π/2)
+π/2 ∫loge sinx =  4π/2
+0   ∫loge sinx = 2π
+

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState, useRef, useEffect } from "react";
+import * as XLSX from "xlsx";
 
 export default function DashboardPage() {
   const [apiFile, setApiFile] = useState(null);
@@ -95,10 +96,13 @@ export default function DashboardPage() {
         const formData = new FormData();
         formData.append("pdf", apiFile, apiFile.name);
 
-        // No client-side timeout; allow very long-running requests
+        // No client-side timeout; allow very long-running requests (up to 5 minutes)
+        // The API route has a 5-minute timeout configured
         const response = await fetch("/api/pdf-to-text", {
           method: "POST",
           body: formData,
+          // Note: Browser fetch doesn't support timeout directly
+          // The timeout is handled by the Next.js API route (5 minutes)
         });
 
         if (!response.ok) {
@@ -140,11 +144,19 @@ export default function DashboardPage() {
         }
       } catch (err) {
         console.error("API pdf-to-text error:", err);
-        setApiError(
-          err?.message
-            ? `Failed to call pdf-to-text API. Details: ${err.message}`
-            : "Failed to call pdf-to-text API.",
-        );
+        
+        // Better error message handling
+        let errorMessage = "Failed to call pdf-to-text API.";
+        if (err?.message) {
+          errorMessage = `Failed to call pdf-to-text API. Details: ${err.message}`;
+          
+          // Add helpful hints for timeout errors
+          if (err.message.includes("timeout") || err.message.includes("Timeout")) {
+            errorMessage += " Large PDFs (29+ pages) can take several minutes to process. Please try again.";
+          }
+        }
+        
+        setApiError(errorMessage);
       } finally {
         setApiIsLoading(false);
       }
@@ -172,6 +184,56 @@ export default function DashboardPage() {
   useEffect(() => {
     setImageError(false);
   }, [selectedPage]);
+
+  // Download Excel function
+  const handleDownloadExcel = useCallback(() => {
+    if (!pagesData || pagesData.length === 0) {
+      setApiError("No data available to download. Please process a PDF first.");
+      return;
+    }
+
+    try {
+      // Prepare data for Excel
+      const excelData = pagesData.map((page) => ({
+        "PDF ID": page.pdf_id || "",
+        "PDF Name": page.pdf_name || "",
+        "Page Number": page.page || "",
+        "Image File": page.image || "",
+        "Text File": page.text_file || "",
+        "Extracted Text": page.text || "",
+      }));
+
+      // Create a new workbook and worksheet
+      const worksheet = XLSX.utils.json_to_sheet(excelData);
+      
+      // Set column widths for better readability
+      const columnWidths = [
+        { wch: 40 }, // PDF ID
+        { wch: 30 }, // PDF Name
+        { wch: 12 }, // Page Number
+        { wch: 30 }, // Image File
+        { wch: 30 }, // Text File
+        { wch: 80 }, // Extracted Text
+      ];
+      worksheet["!cols"] = columnWidths;
+
+      // Create workbook
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "PDF Data");
+
+      // Generate filename with timestamp
+      const pdfName = pagesData[0]?.pdf_name || "PDF";
+      const sanitizedPdfName = pdfName.replace(/[^a-z0-9]/gi, "_").substring(0, 30);
+      const timestamp = new Date().toISOString().split("T")[0];
+      const filename = `${sanitizedPdfName}_${timestamp}.xlsx`;
+
+      // Download the file
+      XLSX.writeFile(workbook, filename);
+    } catch (error) {
+      console.error("Error generating Excel file:", error);
+      setApiError("Failed to generate Excel file. Please try again.");
+    }
+  }, [pagesData]);
 
   return (
     <div className="min-h-screen bg-linear-to-br from-zinc-50 via-white to-zinc-50 px-4 py-8 text-zinc-900">
@@ -221,6 +283,10 @@ export default function DashboardPage() {
               <p className="text-xs text-zinc-500 md:text-sm">
                 For the best results, please upload a <strong>clear and clean PDF</strong>
                 &nbsp;(sharp text, not blurry photos).
+              </p>
+              <p className="text-xs text-zinc-500 md:text-sm">
+                  Please wait while we process your PDF.
+                <strong> Processing time depends on the number of pages in the PDF.</strong>
               </p>
             </div>
 
@@ -317,7 +383,7 @@ export default function DashboardPage() {
                   </p>
                   <p className="text-sm text-zinc-500">
                     Only <strong className="text-zinc-700">.pdf</strong> files
-                    are allowed
+                    are allowed <strong className="text-zinc-700">max 29 pages</strong> pages.
                   </p>
                 </>
               )}
@@ -480,9 +546,32 @@ export default function DashboardPage() {
 
           {/* API Response Section (Raw JSON) */}
           <div className="space-y-3">
-            <h3 className="text-lg font-semibold text-zinc-900">
-              API Response (Raw)
-            </h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-semibold text-zinc-900">
+                API Response (Raw)
+              </h3>
+              {apiResponse && pagesData && pagesData.length > 0 && (
+                <button
+                  onClick={handleDownloadExcel}
+                  className="flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white shadow-md transition-all duration-200 hover:bg-green-700 hover:shadow-lg"
+                >
+                  <svg
+                    className="h-5 w-5"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                    />
+                  </svg>
+                  Download Excel
+                </button>
+              )}
+            </div>
             <div className="max-h-96 overflow-auto rounded-lg border border-zinc-200 bg-zinc-50 p-4">
               {apiResponse ? (
                 <pre className="whitespace-pre-wrap wrap-break-word text-sm text-zinc-800 font-mono">

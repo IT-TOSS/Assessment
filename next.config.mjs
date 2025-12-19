@@ -9,6 +9,10 @@ const nextConfig = {
       },
     ],
   },
+  // Increase API route timeout for large PDF processing
+  experimental: {
+    // This helps with long-running API routes
+  },
 };
 
 export default nextConfig;

@@ -1,0 +1,19 @@
+Here's the extracted text from the image:
+
+C13  ab b² + 1 = (ab² + ab + bc)
+     ac   bc
+
+C21  ab ac = (ab(b+1)-ac)
+      bc c² + 1
+
+C22  a² + 1 ac = (a²(b+1)-ac)
+       ac c² + 1
+
+C23  a² + 1 ab = (a²(b+1)-ab(bc))
+       ac bc
+
+C31  ab b² + 1 ac = (ab(b+1)-ac)
+      bc c² + 1
+
+C32  a² + 1 ac = (ab(b+1)-ac)
+      bc b² + 1

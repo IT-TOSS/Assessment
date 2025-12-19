@@ -15,7 +15,9 @@ UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 
 # PDF / Poppler
-POPPLER_PATH = r"C:\poppler\Library\bin"  # <-- update if different on your machine
+# On Linux, poppler utilities (pdftoppm, etc.) are typically installed into /usr/bin.
+# Make sure the 'poppler-utils' package is installed on your system.
+POPPLER_PATH = "/usr/bin"
 DPI = 300
 
 # LM Studio (OCR via vision model)

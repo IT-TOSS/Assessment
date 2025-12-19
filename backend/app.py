@@ -19,8 +19,8 @@ IMAGES_DIR.mkdir(exist_ok=True)
 TEXTS_DIR.mkdir(exist_ok=True)
 
 # LM Studio
-LMSTUDIO_BASE_URL = "http://192.168.29.62:1234/v1"
-# LMSTUDIO_BASE_URL = "http://192.168.1.5:1234/v1"
+# LMSTUDIO_BASE_URL = "http://192.168.29.62:1234/v1"
+LMSTUDIO_BASE_URL = "http://192.168.1.5:1234/v1"
 
 LMSTUDIO_API_KEY = "lm-studio"
 # MODEL_NAME = "Gemma 3 27B Instruct"
@@ -426,4 +426,4 @@ def get_pdf_data():
 
 # ---------------- RUN ----------------
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(host="0.0.0.0", debug=True, port=5003)

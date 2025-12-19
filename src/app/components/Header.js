@@ -10,11 +10,11 @@ const navItems = [
 export default function Header() {
   return (
     <header className="border-b border-zinc-200 bg-white/80 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 md:px-6">
-        <span className="text-lg font-semibold tracking-tight text-zinc-900">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 md:flex-nowrap md:px-6">
+        <span className="text-base font-semibold tracking-tight text-zinc-900 md:text-lg">
           Assessment Portal
         </span>
-        <nav className="flex gap-4 text-sm font-medium text-zinc-600">
+        <nav className="flex flex-wrap gap-2 text-xs font-medium text-zinc-600 md:gap-4 md:text-sm">
           {navItems.map((item) => (
             <Link
               key={item.href}
