@@ -489,7 +489,7 @@ export default function DashboardPage() {
                     </span>
                   </div>
 
-                  {/* Image Display */}
+                  {/* Image Displa  y */}
                   {imageUrl && (
                     <div className="space-y-2">
                       <h5 className="text-sm font-medium text-zinc-700">
