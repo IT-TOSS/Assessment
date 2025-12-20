@@ -1,10 +1,10 @@
 import Link from "next/link";
 
 const navItems = [
-  { href: "/", label: "Home" },
-  { href: "/about", label: "About" },
-  { href: "/interaction", label: "Interaction" },
-  { href: "/dashboard", label: "Dashboard" },
+  // { href: "/", label: "OCR Extraction" },
+  // { href: "/about", label: "About" },
+  // { href: "/interaction", label: "Interaction" },
+  // { href: "/dashboard", label: "Dashboard" },
 ];
 
 export default function Header() {
