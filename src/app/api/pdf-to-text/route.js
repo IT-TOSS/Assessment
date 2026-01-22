@@ -3,9 +3,10 @@ import { NextResponse } from "next/server";
 // Optionally force Node.js runtime (good for file handling)
 export const runtime = "nodejs";
 
-// Increase max duration for large PDFs (default is 10s, max is 300s for Vercel)
-// For self-hosted Next.js, this can be even longer
-export const maxDuration = 300; // 5 minutes
+// Increase max duration for large PDFs
+// For self-hosted Next.js, we can set very long timeouts (unlike Vercel's 300s limit)
+// Setting to 2 hours (7200s) to handle very large PDFs (100+ pages)
+export const maxDuration = 7200; // 2 hours (120 minutes)
 
 export async function POST(request) {
   try {
@@ -26,8 +27,9 @@ export async function POST(request) {
     let backendResponse;
     try {
       // Create an AbortController for timeout handling
+      // Set to 2 hours (7200000ms) to handle very large PDFs
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minutes timeout
+      const timeoutId = setTimeout(() => controller.abort(), 7200000); // 2 hours timeout
 
       try {
         backendResponse = await fetch("http://127.0.0.1:5003/pdf-to-text", {
@@ -40,7 +42,7 @@ export async function POST(request) {
       } catch (fetchError) {
         clearTimeout(timeoutId);
         if (fetchError.name === "AbortError") {
-          throw new Error("Request timeout: PDF processing took too long. Large PDFs may take several minutes to process.");
+          throw new Error("Request timeout: PDF processing exceeded 2 hours. This is unusual - please check if the backend is still processing or if there's an issue.");
         }
         throw fetchError;
       }
@@ -58,7 +60,7 @@ export async function POST(request) {
             : "Cannot connect to the PDF processing backend server.",
           details: errorMessage,
           hint: isTimeout 
-            ? "Large PDFs (60+ pages) can take several minutes to process. Please ensure the Flask backend server is running and try again."
+            ? "Very large PDFs (100+ pages) can take 30+ minutes to process. The system will wait up to 2 hours. Please ensure the Flask backend server is running and try again."
             : "Please ensure the Flask backend server is running on http://127.0.0.1:5003",
         },
         { status: isTimeout ? 504 : 503 },

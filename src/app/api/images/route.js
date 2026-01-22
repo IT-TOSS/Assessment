@@ -13,8 +13,8 @@ export async function GET(request) {
       );
     }
 
-    // Fetch image from backend Flask server
-    const backendUrl = `http://127.0.0.1:5003/images/${imageName}`;
+    // Fetch image from backend Flask server (now on port 5000)
+    const backendUrl = `http://127.0.0.1:5000/images/${imageName}`;
     const backendResponse = await fetch(backendUrl);
 
     if (!backendResponse.ok) {
@@ -44,6 +44,7 @@ export async function GET(request) {
     );
   }
 }
+
 
 
 

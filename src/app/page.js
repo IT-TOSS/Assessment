@@ -1,10 +1,6 @@
-import Pdftotext from "./components/pdftotext";
+import { LandingPage } from "./components/evaluation/LandingPage";
 
 export default function Home() {
-  return (
-    <div className="bg-zinc-50 text-zinc-900">
-      <Pdftotext />
-    </div>
-  );
+  return <LandingPage />;
 }
 

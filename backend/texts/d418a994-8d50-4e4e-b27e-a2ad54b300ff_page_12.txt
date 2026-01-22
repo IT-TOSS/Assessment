@@ -1,8 +1,0 @@
-Here's the extracted text from the image:
-
-*   ∫ log x dx = x + C
-*   ∫0^π/4 2π dx
-*   ∫0^π/4 [2π] dx
-*   ∫0^4 π dx
-*   x dy
-*   Hence proved.

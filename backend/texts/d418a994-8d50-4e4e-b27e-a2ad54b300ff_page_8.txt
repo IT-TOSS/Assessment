@@ -1,9 +1,0 @@
-Here's the extracted text from the image:
-
-**A’ =  [1 2]   B’= [1 2]**
-       **[-2 3]    [2 3]**
-
-**AB =  [1 2]   [1 2]**
-       **[-2 3]    [2 3]**
-
-AB = ?
