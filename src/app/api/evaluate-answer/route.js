@@ -4,7 +4,22 @@ export const runtime = "nodejs";
 export const maxDuration = 60; // 1 minute
 
 // External evaluation API
-const EXTERNAL_EVAL_API = process.env.EXTERNAL_EVAL_API || "http://122.175.214.200:5003/api/evaluate-answer";
+const getExternalEvalAPI = () => {
+  const apiUrl = process.env.EXTERNAL_EVAL_API || "http://127.0.0.1:5003/api/evaluate-answer";
+  
+  // Validate URL format
+  try {
+    new URL(apiUrl);
+    return apiUrl;
+  } catch (error) {
+    console.error("❌ Invalid EXTERNAL_EVAL_API URL:", apiUrl);
+    console.error("Error:", error.message);
+    // Return default if environment variable is invalid
+    return "http://127.0.0.1:5003/api/evaluate-answer";
+  }
+};
+
+const EXTERNAL_EVAL_API = getExternalEvalAPI();
 
 /**
  * POST /api/evaluate-answer
@@ -68,10 +83,23 @@ export async function POST(request) {
       });
     } catch (fetchError) {
       console.error("❌ Error calling external API:", fetchError);
+      
+      const errorMessage = fetchError.message || String(fetchError);
+      
+      // Check if it's a connection error
+      const isConnectionError = 
+        errorMessage.includes("fetch failed") ||
+        errorMessage.includes("ECONNREFUSED") ||
+        errorMessage.includes("ENOTFOUND");
+      
+      const errorDetails = isConnectionError 
+        ? `Connection refused. Please ensure the backend server is running on ${EXTERNAL_EVAL_API}`
+        : errorMessage;
+      
       return NextResponse.json(
         { 
-          error: "Failed to connect to evaluation API",
-          message: fetchError.message || String(fetchError),
+          error: isConnectionError ? "Cannot connect to evaluation API" : "Failed to connect to evaluation API",
+          message: errorDetails,
           question,
           model_answer_summary: model_answer.substring(0, 150) + "...",
           student_answer_summary: student_answer.substring(0, 150) + "...",
@@ -79,7 +107,7 @@ export async function POST(request) {
           concepts_covered: [],
           concepts_missing: [],
           score: { obtained: 0, total: 0, percentage: 0 },
-          remarks: `Evaluation API unavailable: ${fetchError.message}`,
+          remarks: `Evaluation API unavailable: ${errorDetails}`,
         },
         { status: 503 }
       );

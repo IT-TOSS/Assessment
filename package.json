@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "NODE_OPTIONS='--max-old-space-size=4096' next dev -p 5011",
     "build": "next build",
-    "start": "next start"
+    "start": "next start -p 5011"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",

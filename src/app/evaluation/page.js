@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { StepIndicator } from "../components/evaluation/StepIndicator";
 import { StepCard } from "../components/evaluation/StepCard";
@@ -12,7 +12,8 @@ import { MappedQuestionsList } from "../components/evaluation/MappedQuestionCard
 import { EditableMappedQuestionsList } from "../components/evaluation/EditableMappedQuestionCard";
 import { EvaluationResultsList } from "../components/evaluation/EvaluationResultCard";
 import { useToast } from "../components/evaluation/Toast";
-import { extractTextFromPDF } from "../lib/ocr.js";
+import { extractTextFromPDF } from "../lib/ocr.js"; // Old sync API (deprecated)
+import { extractTextFromPDFAsync } from "../lib/ocrJobClient"; // New async job API
 import { mapQuestionsWithAnswers, formatForEvaluation } from "../lib/questionMapper";
 import { downloadExcelReport } from "../lib/exportUtils";
 import { extractAnswersWithWebSocket } from "../lib/websocketClient";
@@ -62,6 +63,15 @@ export default function EvaluationPage() {
   const [evaluationResults, setEvaluationResults] = useState([]); // Multiple question results
 
   const { showToast } = useToast();
+
+  // Ref to prevent multiple simultaneous saves
+  const isSavingModelAnswer = useRef(false);
+  // Ref to prevent multiple simultaneous extractions
+  const isExtractingModelAnswer = useRef(false);
+  // Ref to prevent multiple simultaneous student answer extractions
+  const isExtractingStudentAnswer = useRef(false);
+  // Ref to prevent multiple simultaneous question extractions
+  const isExtractingQuestionRef = useRef(false);
 
   // Load from localStorage on mount
   useEffect(() => {
@@ -146,7 +156,16 @@ export default function EvaluationPage() {
   // Handle step navigation
   const handleStepClick = useCallback((stepId) => {
     setCurrentStep(stepId);
+    // Reset save flag when changing steps
+    isSavingModelAnswer.current = false;
   }, []);
+
+  // Reset flags when step changes
+  useEffect(() => {
+    isSavingModelAnswer.current = false;
+    isExtractingModelAnswer.current = false;
+    isExtractingStudentAnswer.current = false;
+  }, [currentStep]);
 
   const goToNextStep = useCallback(() => {
     if (currentStep < 5) {
@@ -172,29 +191,36 @@ export default function EvaluationPage() {
   }, []);
 
   const handleExtractQuestion = useCallback(async () => {
+    // Prevent multiple simultaneous extractions
+    if (isExtractingQuestionRef.current) {
+      console.log("⚠️ Question extraction already in progress, ignoring duplicate call");
+      return;
+    }
+
     if (!stepData.questionFile) {
       setQuestionError("Please select a file first");
       return;
     }
 
+    isExtractingQuestionRef.current = true;
     setIsExtractingQuestion(true);
     setIsExtractingQuestions(false);
     setQuestionError(null);
 
     try {
-      // Step 1: Extract OCR text using WebSocket (async with progress updates)
-      const ocrResponse = await extractTextFromPDF(stepData.questionFile, {
-        useWebSocket: true, // Use WebSocket for async processing
-        onProgress: (progress) => {
-          console.log("📊 OCR Progress:", progress);
-          if (progress.message) {
-            showToast(progress.message, "info");
-          }
+      // Step 1: Extract OCR text using HTTP (disable WebSocket to prevent multiple API calls)
+      // Use NEW async job API (no timeout issues)
+      console.log("🚀 Starting OCR job for questions...");
+      const ocrResponse = await extractTextFromPDFAsync(stepData.questionFile, {
+        onProgress: (update) => {
+          console.log("📊 OCR Progress:", update.progress + "% - " + update.message);
+          showToast(`OCR: ${update.progress}% - ${update.message}`, "info");
         },
         onError: (error) => {
           console.error("❌ OCR Error:", error);
           showToast(error.message || "OCR extraction failed", "error");
         },
+        interval: 2000, // Poll every 2 seconds
       });
       if (ocrResponse.status === "success" && ocrResponse.raw_text) {
         setStepData((prev) => ({
@@ -313,6 +339,7 @@ export default function EvaluationPage() {
       showToast(errorMsg, "error");
     } finally {
       setIsExtractingQuestion(false);
+      isExtractingQuestionRef.current = false; // Reset extraction flag
     }
   }, [stepData.questionFile, showToast]);
 
@@ -334,30 +361,37 @@ export default function EvaluationPage() {
   }, []);
 
   const handleExtractModelAnswer = useCallback(async () => {
+    // Prevent multiple simultaneous extractions
+    if (isExtractingModelAnswer.current) {
+      console.log("⚠️ Extraction already in progress, ignoring duplicate call");
+      return;
+    }
+
     if (!stepData.modelAnswerFile) {
       setModelError("Please select a file first");
       return;
     }
 
+    isExtractingModelAnswer.current = true;
     setIsExtractingModel(true);
     setIsExtractingModelAnswers(false);
     setModelError(null);
 
     try {
-      // Step 1: Extract OCR text from PDF using WebSocket (async with progress updates)
+      // Step 1: Extract OCR text from PDF using HTTP (disable WebSocket to prevent multiple calls)
       console.log("🔄 Step 1: Starting OCR extraction...");
-      const ocrResponse = await extractTextFromPDF(stepData.modelAnswerFile, {
-        useWebSocket: true, // Use WebSocket for async processing
-        onProgress: (progress) => {
-          console.log("📊 OCR Progress:", progress);
-          if (progress.message) {
-            showToast(progress.message, "info");
-          }
+      // Use NEW async job API (no timeout issues)
+      console.log("🚀 Starting OCR job for model answer...");
+      const ocrResponse = await extractTextFromPDFAsync(stepData.modelAnswerFile, {
+        onProgress: (update) => {
+          console.log("📊 OCR Progress:", update.progress + "% - " + update.message);
+          showToast(`OCR: ${update.progress}% - ${update.message}`, "info");
         },
         onError: (error) => {
           console.error("❌ OCR Error:", error);
           showToast(error.message || "OCR extraction failed", "error");
         },
+        interval: 2000, // Poll every 2 seconds
       });
       
       if (ocrResponse.status === "success" && ocrResponse.raw_text) {
@@ -378,13 +412,14 @@ export default function EvaluationPage() {
         // Step 2: Call extract-answers API using HTTP (WebSocket disabled by default)
         setIsExtractingModelAnswers(true);
         try {
-          console.log("🔄 Step 2: Calling extract-answers API via HTTP...");
+          console.log("🔄 Step 2: Calling extract-answers API...");
           console.log("📤 Sending text length:", ocrResponse.raw_text.length);
+          console.log("🌐 API URL: http://192.168.1.5:5003/api/extract-answers");
           
           const extractData = await extractAnswersWithWebSocket(ocrResponse.raw_text, {
-            wsUrl: process.env.NEXT_PUBLIC_API_BASE_URL?.replace('http', 'ws') + '/ws/extract-answers' || 'ws://122.175.214.200:5003/ws/extract-answers',
-            httpUrl: '/api/extract-answers',
-            useWebSocket: true, // Use WebSocket for async processing (with HTTP fallback)
+            wsUrl: process.env.NEXT_PUBLIC_API_BASE_URL?.replace('http', 'ws') + '/ws/extract-answers' || 'ws://192.168.1.5:5003/ws/extract-answers',
+            httpUrl: '/api/extract-answers', // This calls Next.js API route which forwards to 192.168.1.5:5003/api/extract-answers
+            useWebSocket: false, // Disable WebSocket to prevent multiple API calls, use HTTP directly
             onProgress: (progress) => {
               console.log("📊 Progress update:", progress);
               if (progress.message) {
@@ -447,16 +482,18 @@ export default function EvaluationPage() {
           console.log("✅ Processed answers count:", answers.length);
           console.log("✅ Processed answers:", JSON.stringify(answers, null, 2));
 
+          // Save extracted answers in JSON format
           setStepData((prev) => ({
             ...prev,
-            modelAnswerExtracted: answers,
-            modelAnswerRawResponse: rawResponse, // Store raw response
+            modelAnswerExtracted: answers, // JSON format: [{question_number: "1", answer_text: "..."}, ...]
+            modelAnswerRawResponse: rawResponse, // Store raw response from API
             mappedData: null, // Reset mapped data when new answers are extracted
           }));
 
           if (answers.length > 0) {
+            console.log("✅ Model answers saved in JSON format:", answers.length, "answers");
             showToast(
-              `Successfully extracted ${answers.length} answer(s) from model answer PDF!`,
+              `Successfully extracted ${answers.length} answer(s) from model answer PDF! Click "Save & Next" to continue.`,
               "success",
             );
             // Mark step as ready (user can click Save & Next)
@@ -492,6 +529,7 @@ export default function EvaluationPage() {
       showToast(errorMsg, "error");
     } finally {
       setIsExtractingModel(false);
+      isExtractingModelAnswer.current = false; // Reset extraction flag
     }
   }, [stepData.modelAnswerFile, showToast]);
 
@@ -501,30 +539,55 @@ export default function EvaluationPage() {
   }, []);
 
   const handleSaveModelAnswer = useCallback(() => {
+    // Prevent multiple simultaneous calls
+    if (isSavingModelAnswer.current) {
+      console.log("⚠️ Save already in progress, ignoring duplicate call");
+      return;
+    }
+
     // Check if JSON mode and has text, OR PDF mode and has extracted answers
     if (stepData.modelAnswerMode === "json") {
       if (!stepData.modelAnswer.trim()) {
         showToast("Please enter a model answer", "error");
         return;
       }
+      
+      isSavingModelAnswer.current = true;
+      console.log("💾 Saving model answer (JSON mode)...");
+      
       setCompletedSteps((prev) => {
         if (!prev.includes(2)) return [...prev, 2];
         return prev;
       });
       showToast("Model answer saved!", "success");
-      goToNextStep();
+      
+      // Use setTimeout to ensure state updates complete before navigation
+      setTimeout(() => {
+        isSavingModelAnswer.current = false;
+        goToNextStep();
+      }, 100);
     } else {
       // PDF mode - check if answers are extracted
       if (!stepData.modelAnswerExtracted || !Array.isArray(stepData.modelAnswerExtracted) || stepData.modelAnswerExtracted.length === 0) {
         showToast("Please extract answers from PDF first", "error");
         return;
       }
+      
+      isSavingModelAnswer.current = true;
+      console.log("💾 Saving model answer (PDF mode)...");
+      console.log("📦 Saved answers (JSON format):", stepData.modelAnswerExtracted);
+      
       setCompletedSteps((prev) => {
         if (!prev.includes(2)) return [...prev, 2];
         return prev;
       });
-      showToast("Model answer saved!", "success");
-      goToNextStep();
+      showToast("Model answer saved! Moving to next step...", "success");
+      
+      // Use setTimeout to ensure state updates complete before navigation
+      setTimeout(() => {
+        isSavingModelAnswer.current = false;
+        goToNextStep();
+      }, 100);
     }
   }, [stepData.modelAnswer, stepData.modelAnswerMode, stepData.modelAnswerExtracted, showToast, goToNextStep]);
 
@@ -540,32 +603,35 @@ export default function EvaluationPage() {
   }, []);
 
   const handleExtractStudentAnswer = useCallback(async () => {
+    // Prevent multiple simultaneous extractions
+    if (isExtractingStudentAnswer.current) {
+      console.log("⚠️ Student answer extraction already in progress, ignoring duplicate call");
+      return;
+    }
+
     if (!stepData.studentAnswerFile) {
       setStudentError("Please select a file first");
       return;
     }
 
+    isExtractingStudentAnswer.current = true;
     setIsExtractingStudent(true);
     setIsExtractingAnswers(false);
     setStudentError(null);
 
     try {
-      // Step 1: Extract OCR text using WebSocket (async with progress updates)
-      const ocrResponse = await extractTextFromPDF(stepData.studentAnswerFile, {
-        useWebSocket: true, // Use WebSocket for async processing
-        onProgress: (progress) => {
-          console.log("📊 OCR Progress:", progress);
-          if (progress.message) {
-            showToast(progress.message, "info");
-          }
+      // Step 1: Extract OCR text using NEW async job API (no timeout issues)
+      console.log("🚀 Starting OCR job for student answer...");
+      const ocrResponse = await extractTextFromPDFAsync(stepData.studentAnswerFile, {
+        onProgress: (update) => {
+          console.log("📊 OCR Progress:", update.progress + "% - " + update.message);
+          showToast(`OCR: ${update.progress}% - ${update.message}`, "info");
         },
         onError: (error) => {
           console.error("❌ OCR Error:", error);
           showToast(error.message || "OCR extraction failed", "error");
         },
-        onSuccess: (result) => {
-          console.log("✅ OCR Success:", result);
-        },
+        interval: 2000, // Poll every 2 seconds
       });
       if (ocrResponse.status === "success" && ocrResponse.raw_text) {
         setStepData((prev) => ({
@@ -574,28 +640,27 @@ export default function EvaluationPage() {
           mappedData: null, // Reset mapped data when new answer is extracted
         }));
 
-        // Step 2: Extract answers from OCR text using WebSocket (with HTTP fallback)
+        // Step 2: Extract answers from OCR text using DIRECT HTTP (no WebSocket, no fallback to prevent OCR retry)
         setIsExtractingAnswers(true);
         try {
-          const extractData = await extractAnswersWithWebSocket(ocrResponse.raw_text, {
-            wsUrl: process.env.NEXT_PUBLIC_API_BASE_URL?.replace('http', 'ws') + '/ws/extract-answers' || 'ws://122.175.214.200:5003/ws/extract-answers',
-            httpUrl: '/api/extract-answers',
-            useWebSocket: true, // Use WebSocket for async processing (with HTTP fallback)
-            onProgress: (progress) => {
-              console.log("📊 Progress update:", progress);
-              if (progress.message) {
-                showToast(progress.message, "info");
-              }
+          // Use direct HTTP fetch instead of extractAnswersWithWebSocket to prevent any retry/fallback logic
+          console.log("🔄 Step 2: Calling extract-answers API directly via HTTP...");
+          console.log("📤 Sending OCR text length:", ocrResponse.raw_text.length);
+          
+          const extractResponse = await fetch('/api/extract-answers', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
             },
-            onError: (error) => {
-              console.error("❌ Extract answers error:", error);
-              setStudentError(error.message || "Failed to extract answers");
-            },
-            onSuccess: (data) => {
-              console.log("✅ Extract answers success:", data);
-            }
+            body: JSON.stringify({ text: ocrResponse.raw_text }),
           });
 
+          if (!extractResponse.ok) {
+            const errorText = await extractResponse.text();
+            throw new Error(`Extract answers API returned ${extractResponse.status}: ${errorText}`);
+          }
+
+          const extractData = await extractResponse.json();
           console.log("📊 Extract Answers API Response (Frontend):", JSON.stringify(extractData, null, 2));
 
           // Handle different response formats
@@ -665,6 +730,7 @@ export default function EvaluationPage() {
       showToast(errorMsg, "error");
     } finally {
       setIsExtractingStudent(false);
+      isExtractingStudentAnswer.current = false; // Reset extraction flag
     }
   }, [stepData.studentAnswerFile, showToast]);
 
@@ -810,10 +876,10 @@ export default function EvaluationPage() {
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={handleExtractQuestion}
-                  disabled={!stepData.questionFile || isExtractingQuestion}
+                  disabled={!stepData.questionFile || isExtractingQuestion || isExtractingQuestionRef.current}
                   className="bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
                 >
-                  {isExtractingQuestion ? (
+                  {(isExtractingQuestion || isExtractingQuestionRef.current) ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
                       Extracting...
@@ -895,10 +961,10 @@ export default function EvaluationPage() {
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
                       onClick={handleExtractModelAnswer}
-                      disabled={!stepData.modelAnswerFile || isExtractingModel || isExtractingModelAnswers}
+                      disabled={!stepData.modelAnswerFile || isExtractingModel || isExtractingModelAnswers || isExtractingModelAnswer.current}
                       className="bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
                     >
-                      {(isExtractingModel || isExtractingModelAnswers) ? (
+                      {(isExtractingModel || isExtractingModelAnswers || isExtractingModelAnswer.current) ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin" />
                           {isExtractingModel ? "OCR..." : "Extracting Answers..."}
@@ -914,14 +980,24 @@ export default function EvaluationPage() {
                     whileTap={{ scale: 0.98 }}
                     onClick={handleSaveModelAnswer}
                     disabled={
-                      stepData.modelAnswerMode === "json" 
+                      isSavingModelAnswer.current ||
+                      (stepData.modelAnswerMode === "json" 
                         ? !stepData.modelAnswer.trim()
-                        : !stepData.modelAnswerExtracted || !Array.isArray(stepData.modelAnswerExtracted) || stepData.modelAnswerExtracted.length === 0
+                        : !stepData.modelAnswerExtracted || !Array.isArray(stepData.modelAnswerExtracted) || stepData.modelAnswerExtracted.length === 0)
                     }
                     className="bg-green-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
                   >
-                    Save & Next
-                    <ArrowRight className="w-4 h-4" />
+                    {isSavingModelAnswer.current ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Saving...
+                      </>
+                    ) : (
+                      <>
+                        Save & Next
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
                   </motion.button>
                 </div>
               </div>
@@ -1076,10 +1152,10 @@ export default function EvaluationPage() {
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={handleExtractStudentAnswer}
-                    disabled={!stepData.studentAnswerFile || isExtractingStudent}
+                    disabled={!stepData.studentAnswerFile || isExtractingStudent || isExtractingStudentAnswer.current}
                     className="bg-indigo-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
                   >
-                    {isExtractingStudent ? (
+                    {(isExtractingStudent || isExtractingStudentAnswer.current) ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
                         Extracting...
@@ -1111,7 +1187,7 @@ export default function EvaluationPage() {
                 file={stepData.studentAnswerFile}
                 onFileChange={handleStudentAnswerFileChange}
                 icon="✍️"
-                helperText="Please upload the 20 pages PDF only"
+                helperText="Please upload Max the 15 pages PDF only"
               />
 
               {studentError && (

@@ -14,7 +14,7 @@ import { WebSocketClient } from './websocketClient';
  * @param {Function} options.onProgress - Progress callback
  * @param {Function} options.onError - Error callback
  * @param {Function} options.onSuccess - Success callback
- * @param {string} options.wsUrl - WebSocket URL (default: from env or ws://122.175.214.200:5003/ws/ocr)
+ * @param {string} options.wsUrl - WebSocket URL (default: from env or ws://192.168.1.5:5003/ws/ocr)
  * @param {string} options.httpUrl - HTTP URL (default: /api/ocr/student-answer)
  * @param {boolean} options.useWebSocket - Whether to use WebSocket (default: false for HTTP fallback)
  * @returns {Promise<Object>} OCR response with raw text (preserving original format)
@@ -25,7 +25,7 @@ export async function extractTextFromPDF(file, options = {}) {
     onProgress,
     onError,
     onSuccess,
-    wsUrl = (typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_BASE_URL?.replace('http', 'ws') || 'ws://122.175.214.200:5003') : 'ws://122.175.214.200:5003') + '/ws/ocr',
+    wsUrl = (typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_BASE_URL?.replace('http', 'ws') || 'ws://192.168.1.5:5003') : 'ws://192.168.1.5:5003') + '/ws/ocr',
     httpUrl = '/api/ocr/student-answer',
     useWebSocket = true, // Use WebSocket for async processing (with HTTP fallback)
   } = options;
@@ -95,13 +95,13 @@ export async function extractTextFromPDF(file, options = {}) {
             }));
             if (onProgress) onProgress({ status: 'processing', message: 'Processing OCR...' });
             
-            // Set timeout for response (50 minutes for large PDFs)
+            // Set timeout for response (3 hours for large PDFs)
             wsTimeout = setTimeout(() => {
               if (!wsResolved) {
                 console.log("⏱️ OCR WebSocket response timeout, falling back to HTTP");
                 fallbackToHTTP();
               }
-            }, 3000000); // 50 minutes = 3000000ms
+            }, 10800000); // 3 hours = 10800000ms (180 minutes)
           } catch (sendError) {
             console.error("❌ Error sending OCR WebSocket message:", sendError);
             fallbackToHTTP();
@@ -184,7 +184,7 @@ async function extractTextFromPDFWithHTTP(file, options = {}) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => {
       controller.abort();
-    }, 3000000); // 50 minutes timeout for large PDFs
+    }, 10800000); // 3 hours timeout for large PDFs (180 minutes)
 
     try {
       const response = await fetch(httpUrl, {

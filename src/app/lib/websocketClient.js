@@ -145,8 +145,8 @@ export async function extractAnswersWithWebSocket(text, options = {}) {
     onProgress,
     onError,
     onSuccess,
-    wsUrl = (typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_BASE_URL?.replace('http', 'ws') || 'ws://122.175.214.200:5003') : 'ws://122.175.214.200:5003') + '/ws/extract-answers',
-    httpUrl = (typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://122.175.214.200:5003') : (process.env.API_BASE_URL || 'http://122.175.214.200:5003')) + '/api/extract-answers',
+    wsUrl = (typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_BASE_URL?.replace('http', 'ws') || 'ws://192.168.1.5:5003') : 'ws://192.168.1.5:5003') + '/ws/extract-answers',
+    httpUrl = (typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://192.168.1.5:5003') : (process.env.API_BASE_URL || 'http://192.168.1.5:5003')) + '/api/extract-answers',
     useWebSocket = true,
   } = options;
 
@@ -207,13 +207,13 @@ export async function extractAnswersWithWebSocket(text, options = {}) {
             wsClient.send(JSON.stringify({ text }));
             if (onProgress) onProgress({ status: 'processing', message: 'Processing text...' });
             
-            // Set timeout for response (50 minutes for large texts)
+            // Set timeout for response (3 hours for large texts)
             wsTimeout = setTimeout(() => {
               if (!wsResolved) {
                 console.log("⏱️ WebSocket response timeout, falling back to HTTP");
                 fallbackToHTTP();
               }
-            }, 3000000); // 50 minutes = 3000000ms
+            }, 10800000); // 3 hours = 10800000ms (180 minutes)
           } catch (sendError) {
             console.error("❌ Error sending WebSocket message:", sendError);
             fallbackToHTTP();
@@ -306,7 +306,7 @@ async function extractAnswersWithHTTP(text, options = {}) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => {
       controller.abort();
-    }, 3000000); // 50 minutes timeout for large texts
+    }, 10800000); // 3 hours timeout for large texts (180 minutes)
     
     try {
       const response = await fetch(httpUrl, {

@@ -4,7 +4,22 @@ export const runtime = "nodejs";
 export const maxDuration = 60; // 1 minute
 
 // External Extract Questions API
-const EXTERNAL_EXTRACT_QUESTIONS_API = process.env.EXTERNAL_EXTRACT_QUESTIONS_API || "http://122.175.214.200:5003/api/extract-questions";
+const getExternalExtractQuestionsAPI = () => {
+  const apiUrl = process.env.EXTERNAL_EXTRACT_QUESTIONS_API || "http://127.0.0.1:5003/api/extract-questions";
+  
+  // Validate URL format
+  try {
+    new URL(apiUrl);
+    return apiUrl;
+  } catch (error) {
+    console.error("❌ Invalid EXTERNAL_EXTRACT_QUESTIONS_API URL:", apiUrl);
+    console.error("Error:", error.message);
+    // Return default if environment variable is invalid
+    return "http://127.0.0.1:5003/api/extract-questions";
+  }
+};
+
+const EXTERNAL_EXTRACT_QUESTIONS_API = getExternalExtractQuestionsAPI();
 
 /**
  * POST /api/extract-questions
@@ -23,6 +38,7 @@ export async function POST(request) {
 
     // Forward to external API
     try {
+      console.log("🔄 Calling external API:", EXTERNAL_EXTRACT_QUESTIONS_API);
       const externalResponse = await fetch(EXTERNAL_EXTRACT_QUESTIONS_API, {
         method: "POST",
         headers: {
@@ -45,10 +61,30 @@ export async function POST(request) {
       return NextResponse.json(result, { status: 200 });
     } catch (fetchError) {
       console.error("❌ Error calling external API:", fetchError);
+      
+      const errorMessage = fetchError.message || String(fetchError);
+      
+      // Check if it's a connection error
+      if (
+        errorMessage.includes("fetch failed") ||
+        errorMessage.includes("ECONNREFUSED") ||
+        errorMessage.includes("ENOTFOUND")
+      ) {
+        return NextResponse.json(
+          { 
+            error: "Cannot connect to extract-questions API",
+            message: `Connection refused. Please ensure the backend server is running on ${EXTERNAL_EXTRACT_QUESTIONS_API}`,
+            details: errorMessage,
+            questions: [] 
+          },
+          { status: 503 }
+        );
+      }
+      
       return NextResponse.json(
         { 
           error: "Failed to connect to extract-questions API",
-          message: fetchError.message || String(fetchError),
+          message: errorMessage,
           questions: [] 
         },
         { status: 503 }

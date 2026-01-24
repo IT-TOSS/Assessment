@@ -4,32 +4,50 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 
 // Increase max duration for large PDFs (OCR can take time)
-export const maxDuration = 3000; // 50 minutes (3000 seconds)
+export const maxDuration = 10800; // 3 hours (180 minutes = 10800 seconds)
 
 /**
  * OCR Service Configuration
  * Uses environment variable for OCR service URL, falls back to default
  */
-const OCR_SERVICE_URL =
-  process.env.OCR_SERVICE_URL || "http://122.175.214.200:5003/ocr-text";
+const getOCRServiceURL = () => {
+  // Default to 192.168.1.5:5003 to match other APIs
+  const apiUrl = process.env.OCR_SERVICE_URL || "http://192.168.1.5:5003/ocr-text";
+  
+  // Validate URL format
+  try {
+    new URL(apiUrl);
+    console.log("✅ OCR Service URL configured:", apiUrl);
+    return apiUrl;
+  } catch (error) {
+    console.error("❌ Invalid OCR_SERVICE_URL:", apiUrl);
+    console.error("Error:", error.message);
+    // Return default if environment variable is invalid
+    const defaultUrl = "http://192.168.1.5:5003/ocr-text";
+    console.log("⚠️ Using default OCR URL:", defaultUrl);
+    return defaultUrl;
+  }
+};
+
+const OCR_SERVICE_URL = getOCRServiceURL();
 
 /**
  * POST /api/ocr/student-answer
  *
- * Accepts a student answer PDF or image file and forwards it to the OCR service.
- * Returns the OCR-extracted text EXACTLY as received from the OCR service,
- * preserving all original formatting (line breaks, spacing, structure).
+ * @deprecated This route is deprecated. Use the async job-based API instead:
+ *   - POST /api/ocr/start - Start OCR job (returns immediately with jobId)
+ *   - GET /api/ocr/status?jobId=... - Poll job status
+ * 
+ * See: /api/ocr/README.md for migration guide
  *
- * Request:
- *   Content-Type: multipart/form-data
- *   Field name: file (PDF or image file: JPG, PNG, GIF, WEBP)
+ * This route keeps HTTP connection open for 2-3 hours, which causes:
+ * - Next.js timeout issues (5 minutes in dev)
+ * - Unreliable behavior in production
+ * - No progress tracking
+ * - Poor scalability
  *
- * Response:
- *   {
- *     "status": "success",
- *     "source": "ocr-service",
- *     "raw_text": "<exact OCR response, unmodified>"
- *   }
+ * Legacy implementation - kept for backward compatibility only.
+ * New code should use /api/ocr/start instead.
  */
 export async function POST(request) {
   try {
@@ -101,17 +119,26 @@ export async function POST(request) {
     // Forward to OCR service
     let ocrResponse;
     try {
-      // Create AbortController with 50 minutes timeout (3000000ms) for large PDFs
+      // Log the URL being used for debugging
+      console.log("🔄 Calling OCR service at:", OCR_SERVICE_URL);
+      console.log("📤 File size:", file.size, "bytes");
+      console.log("📤 File type:", file.type || file.name);
+      
+      // Create AbortController with 3 hours timeout (10800000ms) for large PDFs
       const controller = new AbortController();
       const timeoutId = setTimeout(() => {
         controller.abort();
-      }, 3000000); // 50 minutes = 3000000ms
+      }, 10800000); // 3 hours = 10800000ms (180 minutes)
       
+      // Note: Next.js dev server has a 5-minute default timeout
+      // For production, maxDuration will be respected (3 hours)
+      // For development, you may need to use production build: npm run build && npm start
       ocrResponse = await fetch(OCR_SERVICE_URL, {
         method: "POST",
         body: forwardFormData,
         signal: controller.signal,
         // No timeout in fetch - we handle it via maxDuration and AbortController
+        // Note: In dev mode, Next.js may timeout at 5 minutes regardless of maxDuration
       });
       
       clearTimeout(timeoutId);
@@ -119,42 +146,55 @@ export async function POST(request) {
       const errorMessage =
         fetchError instanceof Error ? fetchError.message : String(fetchError);
 
-      // Check if it's a timeout error
+      console.error("❌ OCR fetch error:", errorMessage);
+      console.error("❌ Error type:", fetchError.name);
+      console.error("❌ Full error:", fetchError);
+
+      // Check if it's a timeout error (only after actual timeout, not premature)
       if (fetchError.name === 'AbortError' || errorMessage.includes('aborted')) {
+        // This means the 3-hour timeout was reached
+        console.error("⏱️ OCR request timed out after 3 hours");
         return NextResponse.json(
           {
             status: "error",
-            message: "OCR request timeout - The server took too long to respond. Please try again or use a smaller file.",
+            message: "OCR request timeout - The server took more than 3 hours to respond. Please try again or use a smaller file.",
             details: errorMessage,
           },
           { status: 504 }, // Gateway Timeout
         );
       }
 
-      // Check if it's a connection error
-      if (
+      // Check for headers timeout or connection errors - return error immediately (NO RETRY)
+      const isConnectionError = 
         errorMessage.includes("fetch failed") ||
         errorMessage.includes("ECONNREFUSED") ||
-        errorMessage.includes("ENOTFOUND")
-      ) {
+        errorMessage.includes("ENOTFOUND") ||
+        errorMessage.includes("ECONNRESET") ||
+        errorMessage.includes("ETIMEDOUT") ||
+        errorMessage.includes("HeadersTimeoutError") ||
+        errorMessage.includes("UND_ERR_HEADERS_TIMEOUT");
+
+      if (isConnectionError) {
+        // Return error immediately - NO RETRY
+        console.error("❌ OCR connection error - returning error immediately (no retry)");
         return NextResponse.json(
           {
             status: "error",
-            message:
-              `OCR service is unavailable. Please ensure the OCR service is running on ${OCR_SERVICE_URL}`,
+            message: `OCR service is unavailable. Please ensure the OCR service is running on ${OCR_SERVICE_URL}`,
             details: errorMessage,
           },
           { status: 503 },
         );
       }
 
+      // Other errors - return 500
       return NextResponse.json(
         {
           status: "error",
-          message: "Failed to connect to OCR service.",
+          message: "Failed to process OCR request.",
           details: errorMessage,
         },
-        { status: 503 },
+        { status: 500 },
       );
     }
 
